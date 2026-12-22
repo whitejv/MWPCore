@@ -213,6 +213,7 @@ The wobble is electrical, so electronics fixes move to the top. Items 1–3 need
 - Idle raw data: `WellMonitor/welldatalogger.csv` (Sept 2025, 1 msg/s, cycle_count 17675–17931).
 - Capped-zone test: 2026-12-16 13:47:39–13:48:46 UTC (Controller 0 / Controller 1 zone 15 / Controller 5).
 - Aggregates: `MWPWater_Aggregated` (minute/hourly/daily/weekly/monthly, rebuilt 2026-12-15, back to Nov 2024).
+- **Caution:** data from roughly Aug 20 to Nov 13, 2025 comes from a leak and a hardware/software refactor. See §10 before using it, including the Sept 2025 idle log in §3.4.
 
 ---
 
@@ -277,3 +278,37 @@ The code issues make the irrigation meter read somewhat **high** (#1) and lose r
 2. **Log flow whenever `newData` carries pulses**, not only while the pump flag is on (or keep logging for ~10 s after the flag drops), so start/stop flow is captured and attributed.
 3. **Raise `PULSE_COUNT_THRESHOLD`** to well above the highest real reading (e.g. 300) and confirm the Pi's built copy matches source control.
 4. Optional: count rejected intervals (cap, ms limits) and publish that count, so silent drops become visible.
+
+---
+
+## 10. Unreliable data window: late Aug to mid-Nov 2025 (leak plus refactor)
+
+**Treat data from roughly Aug 20 to Nov 13, 2025 with caution.** Don't use it for trends, calibration or before/after comparisons unless the result holds up outside this window.
+
+### 10.1 What was going on
+
+- During this period the data showed inconsistencies. These were first blamed on the electronics and were eventually traced to a **real leak** in the system.
+- The search for the cause led to a **hardware and software refactor**: ESP-IDF, an ESP32 Feather, FreeRTOS, and PCNT for counting pulses. The goal was a more deterministic system.
+- So in this window the plumbing was faulty (the leak) and the monitoring system was changing at the same time.
+
+### 10.2 Signatures of the window in the data (C3Z1 well, found 2026-12-16)
+
+| Date (2025) | What changes in the data |
+|---|---|
+| Aug 28–30 | Very long well runs (12.3 h, 10.5 h). Flow of 6.2 GPM on Aug 29. The well pumped ~7,000 gal more than irrigation logged, but the tank didn't rise to match (the leak and/or work on the system). |
+| Aug 31 – Sep 9 | Data gap. Only brief well starts, with high current and almost no flow. |
+| **Sep 10** | Well pump `avg_amperage` steps from ~1.56 to ~2.02 A and stays there; irrigation and house pump currents don't change. The stream timing changes too: average nonzero `intervalFlow` 0.298 → 0.263 gal, nonzero fraction 55% → 60%. |
+| Sep 30 – Oct 1 | Another brief timing change (the `wellmonitor` binary is dated Sep 30, 2025). |
+| Oct 25 – Nov 6 | Data gap. Afterward, well-line `pressurePSI` is a full step higher (~2.6 → ~3.6). This is almost certainly a scaling change, not physical. |
+| **Nov 13** | PCNT goes live. `intervalFlow` falls into fixed 2 s windows with just 2 values one pulse apart (0.3082 and 0.3170 gal), instead of 4 values with irregular timing. Std dev of nonzero intervals ~0.007 → ~0.004. Daily GPM is unchanged (~9.3). |
+
+### 10.3 Consequences for analysis
+
+- **Well amperage:** it is unresolved whether the Sep 10 current step is real or a scaling change from the new hardware. Check with a clamp meter on the well pump while it runs. A reading of ~1.5 A means the logged values are a scaling change; ~2.0 A means the increase is real. Before resolving this, don't compare 2025 well current with 2026.
+- **Well GPM:** the drop from ~9.9 (spring 2025) to ~9.3–9.4 (after Sep 2025) straddles the window, so part of it may be measurement.
+- **Well pressure:** don't compare values from before Nov 6, 2025 with later ones.
+- **Water balance:** the Aug–Oct 2025 "missing water" includes the real leak. Don't fold it into seasonal leak estimates for other years.
+- **The Sept 2025 raw log** (`welldatalogger.csv`, §3.4) was recorded under the old firmware and hardware. Its wobble conclusions were confirmed by the Dec 2026 idle log, but don't rely on its absolute ADC values.
+- **The May–Sep 2025 vs 2026 comparison sheet:** September 2025 falls inside this window.
+- **Clean baselines:** before Aug 20, 2025 (old system), and from Nov 13, 2025 on (PCNT system).
+
