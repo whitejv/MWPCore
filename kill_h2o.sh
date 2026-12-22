@@ -26,6 +26,7 @@ PROCESSES=(
     "monitor"
     "blynkWater"
     "alert"
+    "SysAlertMon"
     "blynkAlert"
     "python"  # This will catch the RainbirdSync processes
 )
